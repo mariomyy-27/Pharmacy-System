@@ -3,13 +3,10 @@ package sample.view;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.TextField;
+import javafx.scene.control.*;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 public class AddMedicineView {
@@ -28,10 +25,6 @@ public class AddMedicineView {
         stage = new Stage();
 
         stage.setTitle("Add Medicine");
-
-        stage.initModality(
-                Modality.APPLICATION_MODAL
-        );
 
         // =========================
         // Title
@@ -206,6 +199,6 @@ public class AddMedicineView {
     }
 
     public void show() {
-        stage.showAndWait();
+        stage.show();
     }
 }

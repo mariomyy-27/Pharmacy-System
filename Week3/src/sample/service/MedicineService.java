@@ -67,16 +67,28 @@ public class MedicineService {
     // ADD MEDICINE
     // =========================================================
 
-    public void addMedicine(
-            Medicine medicine) {
+    public synchronized boolean addMedicineWithSynchronization(Medicine medicine) {
+        List<Medicine> medicines = loadMedicines();
+        for (Medicine existingMedicine : medicines) {
+
+            if (existingMedicine.getName()
+                    .equalsIgnoreCase(medicine.getName())) {
+
+                return false;
+            }
+        }
+
+        try {
+            Thread.sleep(3000);
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
 
         try (BufferedWriter writer =
                      new BufferedWriter(
-                             new FileWriter(
-                                     filePath,
-                                     true
-                             )
-                     )) {
+                             new FileWriter(filePath, true))) {
 
             writer.write(
                     medicine.getName()
@@ -85,13 +97,15 @@ public class MedicineService {
                             + ","
                             + medicine.getQuantity()
             );
-
             writer.newLine();
 
-        } catch (IOException e) {
+            return true;
 
+        } catch (IOException e) {
             e.printStackTrace();
+            return false;
         }
+
     }
 
     // =========================================================
