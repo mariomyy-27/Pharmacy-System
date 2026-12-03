@@ -9,7 +9,7 @@ public class SalesService {
 
     private final String filePath = "Data/sales.txt";
 
-    public List<Sale> loadSales() {
+    public synchronized List<Sale> loadSales() {
 
         List<Sale> sales = new ArrayList<>();
 
@@ -35,7 +35,7 @@ public class SalesService {
         return sales;
     }
 
-    public void addSale(Sale sale) {
+    public synchronized void addSale(Sale sale) {
 
         try (BufferedWriter writer = new BufferedWriter(new FileWriter(filePath, true))) {
 

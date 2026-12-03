@@ -9,8 +9,6 @@ import sample.service.MedicineService;
 import sample.service.SalesService;
 import sample.view.SalesView;
 
-import java.util.List;
-
 public class SalesController {
 
     private final ObservableList<Medicine> medicines;
@@ -18,6 +16,8 @@ public class SalesController {
     private final MedicineService medicineService;
     private final SalesService salesService;
     private final SalesView view;
+
+    private static final Object salesLock = new Object();
 
     public SalesController(ObservableList<Medicine> medicines) {
 
@@ -71,42 +71,45 @@ public class SalesController {
                 return;
             }
 
-            Medicine selected = null;
+            synchronized (salesLock) {
 
-            for (Medicine medicine : medicines) {
-                if (medicine.getName().equals(name)) {
-                    selected = medicine;
-                    break;
+                Medicine selected = null;
+
+                for (Medicine medicine : medicines) {
+                    if (medicine.getName().equals(name)) {
+                        selected = medicine;
+                        break;
+                    }
                 }
+
+                if (selected == null || amount > selected.getQuantity()) {
+                    showAlert("Not enough stock available.");
+                    return;
+                }
+
+                Medicine updated = new Medicine(
+                        selected.getName(),
+                        selected.getPrice(),
+                        selected.getQuantity() - amount
+                );
+
+                medicineService.updateMedicine(selected, updated);
+
+                int index = medicines.indexOf(selected);
+                medicines.set(index, updated);
+
+                Sale sale = new Sale(
+                        selected.getName(),
+                        selected.getPrice(),
+                        amount
+                );
+
+                salesService.addSale(sale);
+                sales.add(sale);
+
+                view.getSalesTable().refresh();
+                updateTotal();
             }
-
-            if (selected == null || amount > selected.getQuantity()) {
-                showAlert("Not enough stock available.");
-                return;
-            }
-
-            Medicine updated = new Medicine(
-                    selected.getName(),
-                    selected.getPrice(),
-                    selected.getQuantity() - amount
-            );
-
-            medicineService.updateMedicine(selected, updated);
-
-            int index = medicines.indexOf(selected);
-            medicines.set(index, updated);
-
-            Sale sale = new Sale(
-                    selected.getName(),
-                    selected.getPrice(),
-                    amount
-            );
-
-            salesService.addSale(sale);
-            sales.add(sale);
-
-            view.getSalesTable().refresh();
-            updateTotal();
 
             view.getQuantityField().clear();
 
