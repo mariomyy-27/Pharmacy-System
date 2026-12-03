@@ -3,13 +3,10 @@ package sample.view;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.TextField;
+import javafx.scene.control.*;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 public class AddMedicineView {
@@ -23,15 +20,14 @@ public class AddMedicineView {
     private final Button saveButton;
     private final Button cancelButton;
 
+    private final RadioButton withoutSynchronization;
+    private final RadioButton withSynchronization;
+
     public AddMedicineView() {
 
         stage = new Stage();
 
         stage.setTitle("Add Medicine");
-
-        stage.initModality(
-                Modality.APPLICATION_MODAL
-        );
 
         // =========================
         // Title
@@ -77,6 +73,15 @@ public class AddMedicineView {
         quantityField.setPromptText(
                 "Enter quantity"
         );
+
+        Label SynchronizationLable = new Label("Synchronization:");
+        withoutSynchronization = new RadioButton("Without synchronization");
+        withSynchronization = new RadioButton("With synchronization");
+
+        ToggleGroup synchronizationGroup = new ToggleGroup();
+        withoutSynchronization.setToggleGroup(synchronizationGroup);
+        withSynchronization.setToggleGroup(synchronizationGroup);
+        withoutSynchronization.setSelected(true);
 
         // =========================
         // Form
@@ -146,6 +151,13 @@ public class AddMedicineView {
                 cancelButton
         );
 
+        VBox synchronizationSelection = new VBox(10);
+        synchronizationSelection.getChildren().addAll(
+                SynchronizationLable,
+                withoutSynchronization,
+                withSynchronization
+        );
+
         // =========================
         // Root
         // =========================
@@ -160,6 +172,7 @@ public class AddMedicineView {
         root.getChildren().addAll(
                 title,
                 form,
+                synchronizationSelection,
                 buttons
         );
 
@@ -205,7 +218,9 @@ public class AddMedicineView {
         return cancelButton;
     }
 
+    public boolean isSynchronized(){ return withSynchronization.isSelected(); }
+
     public void show() {
-        stage.showAndWait();
+        stage.show();
     }
 }

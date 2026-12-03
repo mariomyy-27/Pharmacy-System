@@ -94,6 +94,47 @@ public class MedicineService {
         }
     }
 
+    public synchronized boolean addMedicineWithSynchronization(Medicine medicine) {
+        List<Medicine> medicines = loadMedicines();
+        for (Medicine existingMedicine : medicines) {
+
+            if (existingMedicine.getName()
+                    .equalsIgnoreCase(medicine.getName())) {
+
+                return false;
+            }
+        }
+
+        try {
+            Thread.sleep(3000);
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+
+        try (BufferedWriter writer =
+                     new BufferedWriter(
+                             new FileWriter(filePath, true))) {
+
+            writer.write(
+                    medicine.getName()
+                            + ","
+                            + medicine.getPrice()
+                            + ","
+                            + medicine.getQuantity()
+            );
+            writer.newLine();
+
+            return true;
+
+        } catch (IOException e) {
+            e.printStackTrace();
+            return false;
+        }
+
+    }
+
     // =========================================================
     // UPDATE MEDICINE
     // =========================================================

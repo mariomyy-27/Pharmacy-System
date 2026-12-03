@@ -1,5 +1,6 @@
 package sample.controller;
 
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.Alert;
@@ -370,47 +371,60 @@ public class MedicineController {
             // Save to File
             // -------------------------
 
-            service.addMedicine(
-                    medicine
-            );
+            Thread addThread = new Thread(() -> {
 
-            // -------------------------
-            // Add to ObservableList
-            // -------------------------
+                boolean added;
 
-            allMedicines.add(
-                    medicine
-            );
+                // Check selected synchronization method
+                if (addView.isSynchronized()) {
 
-            // -------------------------
-            // Refresh Table & Stats
-            // -------------------------
+                    added = service.addMedicineWithSynchronization(
+                            medicine
+                    );
 
-            view.getMedicineTable()
-                    .setItems(allMedicines);
+                } else {
 
-            view.getMedicineTable()
-                    .refresh();
+                    service.addMedicine(medicine);
 
-            updateMainStatistics();
+                    added = true;
+                }
 
-            refreshOpenMedicinesPages();
+                Platform.runLater(() -> {
 
-            // -------------------------
-            // Close Window
-            // -------------------------
+                    if (!added) {
 
-            addView.getStage()
-                    .close();
+                        showAlert(
+                                "Duplicate Medicine",
+                                "This medicine already exists."
+                        );
 
-            // -------------------------
-            // Success Message
-            // -------------------------
+                        return;
+                    }
 
-            showAlert(
-                    "Success",
-                    "Medicine added successfully."
-            );
+                    allMedicines.add(medicine);
+
+                    view.getMedicineTable()
+                            .setItems(allMedicines);
+
+                    view.getMedicineTable()
+                            .refresh();
+
+                    updateMainStatistics();
+
+                    refreshOpenMedicinesPages();
+
+                    addView.getStage().close();
+
+                    showAlert(
+                            "Success",
+                            "Medicine added successfully."
+                    );
+                });
+            });
+
+            addThread.setDaemon(true);
+            addThread.start();
+
 
         } catch (NumberFormatException e) {
 
