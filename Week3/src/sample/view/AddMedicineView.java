@@ -20,9 +20,6 @@ public class AddMedicineView {
     private final Button saveButton;
     private final Button cancelButton;
 
-    private final RadioButton withoutSynchronization;
-    private final RadioButton withSynchronization;
-
     public AddMedicineView() {
 
         stage = new Stage();
@@ -73,15 +70,6 @@ public class AddMedicineView {
         quantityField.setPromptText(
                 "Enter quantity"
         );
-
-        Label SynchronizationLable = new Label("Synchronization:");
-        withoutSynchronization = new RadioButton("Without synchronization");
-        withSynchronization = new RadioButton("With synchronization");
-
-        ToggleGroup synchronizationGroup = new ToggleGroup();
-        withoutSynchronization.setToggleGroup(synchronizationGroup);
-        withSynchronization.setToggleGroup(synchronizationGroup);
-        withoutSynchronization.setSelected(true);
 
         // =========================
         // Form
@@ -151,13 +139,6 @@ public class AddMedicineView {
                 cancelButton
         );
 
-        VBox synchronizationSelection = new VBox(10);
-        synchronizationSelection.getChildren().addAll(
-                SynchronizationLable,
-                withoutSynchronization,
-                withSynchronization
-        );
-
         // =========================
         // Root
         // =========================
@@ -172,7 +153,6 @@ public class AddMedicineView {
         root.getChildren().addAll(
                 title,
                 form,
-                synchronizationSelection,
                 buttons
         );
 
@@ -217,8 +197,6 @@ public class AddMedicineView {
     public Button getCancelButton() {
         return cancelButton;
     }
-
-    public boolean isSynchronized(){ return withSynchronization.isSelected(); }
 
     public void show() {
         stage.show();

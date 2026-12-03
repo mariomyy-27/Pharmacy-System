@@ -373,21 +373,7 @@ public class MedicineController {
 
             Thread addThread = new Thread(() -> {
 
-                boolean added;
-
-                // Check selected synchronization method
-                if (addView.isSynchronized()) {
-
-                    added = service.addMedicineWithSynchronization(
-                            medicine
-                    );
-
-                } else {
-
-                    service.addMedicine(medicine);
-
-                    added = true;
-                }
+                boolean added = service.addMedicineWithSynchronization(medicine);
 
                 Platform.runLater(() -> {
 

@@ -67,33 +67,6 @@ public class MedicineService {
     // ADD MEDICINE
     // =========================================================
 
-    public void addMedicine(
-            Medicine medicine) {
-
-        try (BufferedWriter writer =
-                     new BufferedWriter(
-                             new FileWriter(
-                                     filePath,
-                                     true
-                             )
-                     )) {
-
-            writer.write(
-                    medicine.getName()
-                            + ","
-                            + medicine.getPrice()
-                            + ","
-                            + medicine.getQuantity()
-            );
-
-            writer.newLine();
-
-        } catch (IOException e) {
-
-            e.printStackTrace();
-        }
-    }
-
     public synchronized boolean addMedicineWithSynchronization(Medicine medicine) {
         List<Medicine> medicines = loadMedicines();
         for (Medicine existingMedicine : medicines) {
