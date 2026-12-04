@@ -1,5 +1,6 @@
 package sample.controller;
 
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.Alert;
@@ -9,6 +10,7 @@ import sample.service.MedicineService;
 import sample.view.AddMedicineView;
 import sample.view.EditMedicineView;
 import sample.view.MedicinesPageView;
+import sample.view.SettingsView;
 import sample.view.MedicineView;
 
 import java.util.ArrayList;
@@ -41,7 +43,7 @@ public class MedicineController {
 
         view.getMedicineTable()
                 .setItems(allMedicines);
-
+        System.out.println("Medicines loaded: " + allMedicines.size());
         updateMainStatistics();
 
         setupSearch();
@@ -53,6 +55,11 @@ public class MedicineController {
         setupMedicinesButton();
 
         setupReportsButton();
+
+        setupSalesButton();
+
+        setupSettingsButton();
+
     }
 
     // =========================================================
@@ -364,47 +371,46 @@ public class MedicineController {
             // Save to File
             // -------------------------
 
-            service.addMedicine(
-                    medicine
-            );
+            Thread addThread = new Thread(() -> {
 
-            // -------------------------
-            // Add to ObservableList
-            // -------------------------
+                boolean added = service.addMedicineWithSynchronization(medicine);
 
-            allMedicines.add(
-                    medicine
-            );
+                Platform.runLater(() -> {
 
-            // -------------------------
-            // Refresh Table & Stats
-            // -------------------------
+                    if (!added) {
 
-            view.getMedicineTable()
-                    .setItems(allMedicines);
+                        showAlert(
+                                "Duplicate Medicine",
+                                "This medicine already exists."
+                        );
 
-            view.getMedicineTable()
-                    .refresh();
+                        return;
+                    }
 
-            updateMainStatistics();
+                    allMedicines.add(medicine);
 
-            refreshOpenMedicinesPages();
+                    view.getMedicineTable()
+                            .setItems(allMedicines);
 
-            // -------------------------
-            // Close Window
-            // -------------------------
+                    view.getMedicineTable()
+                            .refresh();
 
-            addView.getStage()
-                    .close();
+                    updateMainStatistics();
 
-            // -------------------------
-            // Success Message
-            // -------------------------
+                    refreshOpenMedicinesPages();
 
-            showAlert(
-                    "Success",
-                    "Medicine added successfully."
-            );
+                    addView.getStage().close();
+
+                    showAlert(
+                            "Success",
+                            "Medicine added successfully."
+                    );
+                });
+            });
+
+            addThread.setDaemon(true);
+            addThread.start();
+
 
         } catch (NumberFormatException e) {
 
@@ -612,6 +618,12 @@ public class MedicineController {
                 });
     }
 
+    private void setupSalesButton() {
+
+        view.getSalesButton().setOnAction(event -> {
+            new SalesController(allMedicines);
+        });
+    }
     // =========================================================
     // GET VIEW
     // =========================================================
@@ -620,4 +632,19 @@ public class MedicineController {
 
         return view;
     }
+
+    // =========================================================
+    // SETTINGS BUTTON
+    // =========================================================
+
+    private void setupSettingsButton() {
+
+        view.getSettingsButton().setOnAction(event -> {
+
+            SettingsView settingsView = new SettingsView();
+
+            settingsView.show();
+        });
+    }
+
 }
