@@ -1,5 +1,6 @@
 package sample.controller;
 
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.Alert;
@@ -71,49 +72,69 @@ public class SalesController {
                 return;
             }
 
-            synchronized (salesLock) {
-
-                Medicine selected = null;
-
-                for (Medicine medicine : medicines) {
-                    if (medicine.getName().equals(name)) {
-                        selected = medicine;
-                        break;
-                    }
-                }
-
-                if (selected == null || amount > selected.getQuantity()) {
-                    showAlert("Not enough stock available.");
+            new Thread(() -> {
+                try {
+                    Thread.sleep(2000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
                     return;
                 }
 
-                Medicine updated = new Medicine(
-                        selected.getName(),
-                        selected.getPrice(),
-                        selected.getQuantity() - amount
-                );
+                synchronized (salesLock) {
 
-                medicineService.updateMedicine(selected, updated);
+                    Medicine selected = null;
 
-                int index = medicines.indexOf(selected);
-                medicines.set(index, updated);
+                    for (Medicine medicine : medicines) {
+                        if (medicine.getName().equals(name)) {
+                            selected = medicine;
+                            break;
+                        }
+                    }
 
-                Sale sale = new Sale(
-                        selected.getName(),
-                        selected.getPrice(),
-                        amount
-                );
+                    if (selected == null || amount > selected.getQuantity()) {
+                        Platform.runLater(() -> showAlert("Not enough stock available."));
+                        return;
+                    }
 
-                salesService.addSale(sale);
-                sales.add(sale);
+                    Medicine updated = new Medicine(
+                            selected.getName(),
+                            selected.getPrice(),
+                            selected.getQuantity() - amount
+                    );
 
-                view.getSalesTable().refresh();
-                updateTotal();
-            }
+                    medicineService.updateMedicine(selected, updated);
 
-            view.getQuantityField().clear();
+                    int index = medicines.indexOf(selected);
 
-            showAlert("Sale completed successfully.");
+                    Sale sale = new Sale(
+                            selected.getName(),
+                            selected.getPrice(),
+                            amount
+                    );
+
+                    salesService.addSale(sale);
+
+                    final Medicine finalSelected = selected;
+                    final int finalIndex = index;
+
+                    Platform.runLater(() -> {
+                        if (finalIndex != -1) {
+                            medicines.set(finalIndex, updated);
+                        } else {
+                            medicines.remove(finalSelected);
+                            medicines.add(updated);
+                        }
+
+                        sales.add(sale);
+
+                        view.getSalesTable().refresh();
+                        updateTotal();
+                        view.getQuantityField().clear();
+
+                        showAlert("Sale completed successfully.");
+                    });
+                }
+            }).start();
 
         } catch (NumberFormatException e) {
             showAlert("Enter a valid quantity.");
