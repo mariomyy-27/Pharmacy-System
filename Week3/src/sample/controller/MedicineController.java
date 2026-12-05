@@ -5,6 +5,7 @@ import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Label;
 
 import sample.model.Medicine;
 import sample.service.MedicineService;
@@ -16,7 +17,7 @@ import sample.view.MedicineView;
 
 import java.util.ArrayList;
 import java.util.List;
-import javafx.scene.control.Label;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MedicineController {
 
@@ -347,17 +348,44 @@ public class MedicineController {
             Medicine updatedMedicine =
                     new Medicine(name, price, quantity);
 
+            AtomicBoolean finished = new AtomicBoolean(false);
+
+            Alert waitingAlert =
+                    new Alert(Alert.AlertType.INFORMATION);
+
+            waitingAlert.setTitle("Waiting");
+            waitingAlert.setHeaderText(null);
+            waitingAlert.setContentText(
+                    "Another operation is running.\n" +
+                    "Your edit is waiting for its turn."
+            );
+
             Thread editThread = new Thread(() -> {
 
-                boolean updated =
-                        service.updateMedicineWithSynchronization(
-                                oldMedicine,
-                                updatedMedicine
-                        );
+                boolean updated = false;
+
+                try {
+
+                    updated =
+                            service.updateMedicineWithSynchronization(
+                                    oldMedicine,
+                                    updatedMedicine
+                            );
+
+                } finally {
+
+                    finished.set(true);
+                }
+
+                boolean result = updated;
 
                 Platform.runLater(() -> {
 
-                    if (!updated) {
+                    if (waitingAlert.isShowing()) {
+                        waitingAlert.close();
+                    }
+
+                    if (!result) {
                         showAlert(
                                 "Update Failed",
                                 "Medicine already exists or could not be updated."
@@ -388,6 +416,36 @@ public class MedicineController {
             editThread.setDaemon(true);
             editThread.start();
 
+            Thread monitorThread = new Thread(() -> {
+
+                while (editThread.isAlive() && !finished.get()) {
+
+                    if (editThread.getState() == Thread.State.BLOCKED) {
+
+                        Platform.runLater(() -> {
+
+                            if (!finished.get()
+                                    && !waitingAlert.isShowing()) {
+                                waitingAlert.show();
+                            }
+                        });
+
+                        break;
+                    }
+
+                    try {
+                        Thread.sleep(50);
+
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            });
+
+            monitorThread.setDaemon(true);
+            monitorThread.start();
+
         } catch (NumberFormatException e) {
 
             showAlert(
@@ -401,29 +459,28 @@ public class MedicineController {
     // ALERT
     // =========================================================
 
-    
-     
-private void showAlert(String title, String message) {
+    private void showAlert(String title, String message) {
 
-    Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
 
-    alert.setTitle(title);
-    alert.setHeaderText(null);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
 
-    Label messageLabel = new Label(message);
-    messageLabel.setStyle(
-            "-fx-text-fill: black;" +
-            "-fx-font-size: 14px;"
-    );
-    messageLabel.setWrapText(true);
-    messageLabel.setMinWidth(300);
+        Label messageLabel = new Label(message);
 
-    alert.getDialogPane().setContent(messageLabel);
-    alert.getDialogPane().setMinHeight(100);
+        messageLabel.setStyle(
+                "-fx-text-fill: black;" +
+                "-fx-font-size: 14px;"
+        );
 
-    alert.showAndWait();
-}
+        messageLabel.setWrapText(true);
+        messageLabel.setMinWidth(300);
 
+        alert.getDialogPane().setContent(messageLabel);
+        alert.getDialogPane().setMinHeight(100);
+
+        alert.showAndWait();
+    }
 
     // =========================================================
     // REPORTS BUTTON
