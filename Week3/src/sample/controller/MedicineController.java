@@ -55,6 +55,23 @@ public class MedicineController {
     }
 
     // =========================================================
+    // REFRESH MEDICINES FROM DATABASE
+    // =========================================================
+
+    private void refreshMedicinesFromDatabase() {
+
+        allMedicines.setAll(service.loadMedicines());
+
+        filterMedicines(view.getSearchField().getText());
+
+        view.getMedicineTable().refresh();
+
+        updateMainStatistics();
+
+        refreshOpenMedicinesPages();
+    }
+
+    // =========================================================
     // STATISTICS
     // =========================================================
 
@@ -210,7 +227,8 @@ public class MedicineController {
 
             String priceText = addView.getPriceField().getText().trim();
 
-            String quantityText = addView.getQuantityField().getText().trim();
+            String quantityText =
+                    addView.getQuantityField().getText().trim();
 
             if (name.isEmpty()) {
                 showAlert("Invalid Data", "Medicine name cannot be empty.");
@@ -248,17 +266,15 @@ public class MedicineController {
                         return;
                     }
 
-                    allMedicines.add(medicine);
-
-                    view.getMedicineTable().setItems(allMedicines);
-                    view.getMedicineTable().refresh();
-
-                    updateMainStatistics();
-                    refreshOpenMedicinesPages();
+                    // Reload from database to get the real generated ID
+                    refreshMedicinesFromDatabase();
 
                     addView.getStage().close();
 
-                    showAlert("Success", "Medicine added successfully.");
+                    showAlert(
+                            "Success",
+                            "Medicine added successfully."
+                    );
                 });
             });
 
@@ -345,8 +361,13 @@ public class MedicineController {
                 return;
             }
 
-            Medicine updatedMedicine =
-                    new Medicine(name, price, quantity);
+            // Keep the original database ID
+            Medicine updatedMedicine = new Medicine(
+                    oldMedicine.getId(),
+                    name,
+                    price,
+                    quantity
+            );
 
             AtomicBoolean finished = new AtomicBoolean(false);
 
@@ -357,7 +378,7 @@ public class MedicineController {
             waitingAlert.setHeaderText(null);
             waitingAlert.setContentText(
                     "Another operation is running.\n" +
-                    "Your edit is waiting for its turn."
+                            "Your edit is waiting for its turn."
             );
 
             Thread editThread = new Thread(() -> {
@@ -393,16 +414,8 @@ public class MedicineController {
                         return;
                     }
 
-                    int index = allMedicines.indexOf(oldMedicine);
-
-                    if (index != -1) {
-                        allMedicines.set(index, updatedMedicine);
-                    }
-
-                    view.getMedicineTable().refresh();
-
-                    updateMainStatistics();
-                    refreshOpenMedicinesPages();
+                    // Reload updated medicine from database
+                    refreshMedicinesFromDatabase();
 
                     editView.getStage().close();
 
@@ -416,6 +429,7 @@ public class MedicineController {
             editThread.setDaemon(true);
             editThread.start();
 
+            // Monitor whether the edit thread is waiting
             Thread monitorThread = new Thread(() -> {
 
                 while (editThread.isAlive() && !finished.get()) {
@@ -426,6 +440,7 @@ public class MedicineController {
 
                             if (!finished.get()
                                     && !waitingAlert.isShowing()) {
+
                                 waitingAlert.show();
                             }
                         });
@@ -434,9 +449,11 @@ public class MedicineController {
                     }
 
                     try {
+
                         Thread.sleep(50);
 
                     } catch (InterruptedException e) {
+
                         Thread.currentThread().interrupt();
                         break;
                     }
@@ -470,7 +487,7 @@ public class MedicineController {
 
         messageLabel.setStyle(
                 "-fx-text-fill: black;" +
-                "-fx-font-size: 14px;"
+                        "-fx-font-size: 14px;"
         );
 
         messageLabel.setWrapText(true);
@@ -533,4 +550,3 @@ public class MedicineController {
         });
     }
 }
-

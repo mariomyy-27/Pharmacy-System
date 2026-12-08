@@ -1,142 +1,303 @@
+
 package sample.service;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
+import sample.database.DBConnection;
 
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
+import java.util.Base64;
+import java.util.Locale;
 
 public class UserService {
-    private final String filePath =
-            "Week3/Data/users.txt";
+
+    private static final int ITERATIONS = 65536;
+    private static final int KEY_LENGTH = 256;
+    private static final int SALT_LENGTH = 16;
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    // =========================================================
+    // CHECK LOGIN
+    // =========================================================
 
     public boolean isAuthorized(String userName, String password) {
-        try (
-                BufferedReader reader = new BufferedReader(
-                        new FileReader(filePath)
-                )
-        ) {
-            String line;
 
-            while ((line = reader.readLine()) != null) {
+        String sql =
+                "SELECT password_hash FROM Users WHERE username = ?";
 
-                String[] parts = line.split(",");
+        try (Connection con = DBConnection.getConnection();
+             PreparedStatement stmt = con.prepareStatement(sql)) {
 
-                String savedUserName = parts[0].trim();
-                String savedPassword = parts[1];
+            stmt.setString(1, userName.trim().toLowerCase(Locale.ROOT));
 
-                if (savedUserName.equalsIgnoreCase(userName.trim())
-                        && savedPassword.equals(password)) {
-                    return true;
+            try (ResultSet rs = stmt.executeQuery()) {
+
+                if (rs.next()) {
+
+                    String savedPasswordHash =
+                            rs.getString("password_hash");
+
+                    return verifyPassword(password, savedPasswordHash);
                 }
             }
 
-        } catch (IOException e) {
+        } catch (SQLException e) {
             e.printStackTrace();
         }
 
         return false;
     }
+
+    // =========================================================
+    // CHECK IF USERNAME EXISTS
+    // =========================================================
 
     public boolean userNameExists(String userName) {
-        try (
-                BufferedReader reader = new BufferedReader(
-                        new FileReader(filePath)
-                )
-        ) {
-            String line;
 
-            while ((line = reader.readLine()) != null) {
+        String sql =
+                "SELECT id FROM Users WHERE username = ?";
 
-                String[] parts = line.split(",");
+        try (Connection con = DBConnection.getConnection();
+             PreparedStatement stmt = con.prepareStatement(sql)) {
 
-                if (parts[0].trim().equalsIgnoreCase(userName.trim())) {
-                    return true;
-                }
+            stmt.setString(1, userName.trim().toLowerCase(Locale.ROOT));
+
+            try (ResultSet rs = stmt.executeQuery()) {
+
+                return rs.next();
             }
 
-        } catch (IOException e) {
+        } catch (SQLException e) {
             e.printStackTrace();
         }
 
         return false;
     }
 
-    public boolean registerNewUser(String userName, String password){
+    // =========================================================
+    // REGISTER NEW USER
+    // =========================================================
 
-        userName = userName.toLowerCase();
-        if (userNameExists(userName)){
+    public synchronized boolean registerNewUser(
+            String userName,
+            String password) {
+
+        String sql =
+                "INSERT INTO Users (username, password_hash) VALUES (?, ?)";
+
+        try {
+
+            String normalizedUserName =
+                    userName.trim().toLowerCase(Locale.ROOT);
+
+            String hashedPassword = hashPassword(password);
+
+            try (Connection con = DBConnection.getConnection();
+                 PreparedStatement stmt = con.prepareStatement(sql)) {
+
+                stmt.setString(1, normalizedUserName);
+                stmt.setString(2, hashedPassword);
+
+                stmt.executeUpdate();
+
+                return true;
+            }
+
+        } catch (SQLIntegrityConstraintViolationException e) {
+
+            // Username already exists
+            return false;
+
+        } catch (SQLException | GeneralSecurityException e) {
+
+            e.printStackTrace();
             return false;
         }
-
-        try(
-                BufferedWriter writer = new BufferedWriter(new FileWriter(filePath, true))
-        ){
-            writer.write(userName + "," + password);
-            writer.newLine();
-
-            return true;
-        }catch (IOException e){
-            e.printStackTrace();
-        }
-
-        return false;
-
     }
 
-    public boolean changePassword(String userName, String oldPassword, String newPassword) {
+    // =========================================================
+    // CHANGE PASSWORD
+    // =========================================================
 
-    List<String> users = new ArrayList<>();
-    boolean passwordChanged = false;
+    public synchronized boolean changePassword(
+            String userName,
+            String oldPassword,
+            String newPassword) {
 
-    try (BufferedReader reader = new BufferedReader(new FileReader(filePath))) {
+        String selectSql =
+                "SELECT password_hash FROM Users " +
+                        "WHERE username = ? FOR UPDATE";
 
-        String line;
+        String updateSql =
+                "UPDATE Users SET password_hash = ? WHERE username = ?";
 
-        while ((line = reader.readLine()) != null) {
+        try (Connection con = DBConnection.getConnection()) {
 
-            String[] parts = line.split(",", 2);
+            con.setAutoCommit(false);
 
-            if (parts.length == 2 &&
-                    parts[0].trim().equalsIgnoreCase(userName.trim()) &&
-                    parts[1].equals(oldPassword)) {
+            try {
 
-                users.add(parts[0] + "," + newPassword);
-                passwordChanged = true;
+                String savedPasswordHash;
 
-            } else {
-                users.add(line);
+                // Get current password hash and lock user row
+                try (PreparedStatement select =
+                             con.prepareStatement(selectSql)) {
+
+                    select.setString(
+                            1,
+                            userName.trim().toLowerCase(Locale.ROOT)
+                    );
+
+                    try (ResultSet rs = select.executeQuery()) {
+
+                        if (!rs.next()) {
+                            con.rollback();
+                            return false;
+                        }
+
+                        savedPasswordHash =
+                                rs.getString("password_hash");
+                    }
+                }
+
+                // Verify old password
+                if (!verifyPassword(oldPassword, savedPasswordHash)) {
+                    con.rollback();
+                    return false;
+                }
+
+                // Hash new password
+                String newPasswordHash = hashPassword(newPassword);
+
+                // Update password in database
+                try (PreparedStatement update =
+                             con.prepareStatement(updateSql)) {
+
+                    update.setString(1, newPasswordHash);
+                    update.setString(
+                            2,
+                            userName.trim().toLowerCase(Locale.ROOT)
+                    );
+
+                    int rowsUpdated = update.executeUpdate();
+
+                    if (rowsUpdated > 0) {
+                        con.commit();
+                        return true;
+                    }
+                }
+
+                con.rollback();
+                return false;
+
+            } catch (SQLException | GeneralSecurityException e) {
+
+                con.rollback();
+                throw e;
             }
+
+        } catch (SQLException | GeneralSecurityException e) {
+
+            e.printStackTrace();
+            return false;
         }
-
-    } catch (IOException e) {
-        e.printStackTrace();
-        return false;
     }
 
-    if (!passwordChanged) {
-        return false;
-    }
+    // =========================================================
+    // HASH PASSWORD USING PBKDF2
+    // =========================================================
 
-    try (BufferedWriter writer = new BufferedWriter(new FileWriter(filePath))) {
+    private String hashPassword(String password)
+            throws GeneralSecurityException {
 
-        for (String user : users) {
-            writer.write(user);
-            writer.newLine();
+        byte[] salt = new byte[SALT_LENGTH];
+        RANDOM.nextBytes(salt);
+
+        PBEKeySpec spec = new PBEKeySpec(
+                password.toCharArray(),
+                salt,
+                ITERATIONS,
+                KEY_LENGTH
+        );
+
+        try {
+
+            SecretKeyFactory factory =
+                    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+
+            byte[] hash = factory.generateSecret(spec).getEncoded();
+
+            return ITERATIONS + ":" +
+                    Base64.getEncoder().encodeToString(salt) + ":" +
+                    Base64.getEncoder().encodeToString(hash);
+
+        } finally {
+            spec.clearPassword();
         }
-
-        return true;
-
-    } catch (IOException e) {
-        e.printStackTrace();
-        return false;
     }
-}
 
-    
+    // =========================================================
+    // VERIFY PASSWORD
+    // =========================================================
 
+    private boolean verifyPassword(
+            String password,
+            String storedHash) {
 
+        try {
+
+            String[] parts = storedHash.split(":", 3);
+
+            if (parts.length != 3) {
+                return false;
+            }
+
+            int iterations = Integer.parseInt(parts[0]);
+
+            if (iterations <= 0) {
+                return false;
+            }
+
+            byte[] salt = Base64.getDecoder().decode(parts[1]);
+            byte[] expectedHash = Base64.getDecoder().decode(parts[2]);
+
+            PBEKeySpec spec = new PBEKeySpec(
+                    password.toCharArray(),
+                    salt,
+                    iterations,
+                    expectedHash.length * 8
+            );
+
+            try {
+
+                SecretKeyFactory factory =
+                        SecretKeyFactory.getInstance(
+                                "PBKDF2WithHmacSHA256"
+                        );
+
+                byte[] actualHash =
+                        factory.generateSecret(spec).getEncoded();
+
+                return MessageDigest.isEqual(
+                        expectedHash,
+                        actualHash
+                );
+
+            } finally {
+                spec.clearPassword();
+            }
+
+        } catch (GeneralSecurityException | IllegalArgumentException e) {
+
+            return false;
+        }
+    }
 }

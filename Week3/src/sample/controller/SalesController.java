@@ -1,9 +1,11 @@
+
 package sample.controller;
 
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.Alert;
+
 import sample.model.Medicine;
 import sample.model.Sale;
 import sample.service.MedicineService;
@@ -14,8 +16,10 @@ public class SalesController {
 
     private final ObservableList<Medicine> medicines;
     private final ObservableList<Sale> sales;
+
     private final MedicineService medicineService;
     private final SalesService salesService;
+
     private final SalesView view;
 
     private static final Object salesLock = new Object();
@@ -41,16 +45,44 @@ public class SalesController {
         view.show();
     }
 
+    // =========================================================
+    // REFRESH MEDICINE BOX
+    // =========================================================
+
     private void refreshMedicineBox() {
 
         view.getMedicineBox().getItems().clear();
 
         for (Medicine medicine : medicines) {
+
             view.getMedicineBox().getItems().add(
                     medicine.getName()
             );
         }
     }
+
+    // =========================================================
+    // REFRESH DATA FROM DATABASE
+    // =========================================================
+
+    private void refreshDataFromDatabase() {
+
+        // Reload medicines from database
+        medicines.setAll(medicineService.loadMedicines());
+
+        // Reload sales from database
+        sales.setAll(salesService.loadSales());
+
+        refreshMedicineBox();
+
+        view.getSalesTable().refresh();
+
+        updateTotal();
+    }
+
+    // =========================================================
+    // SELL MEDICINE
+    // =========================================================
 
     private void sellMedicine() {
 
@@ -64,7 +96,7 @@ public class SalesController {
         try {
 
             int amount = Integer.parseInt(
-                    view.getQuantityField().getText()
+                    view.getQuantityField().getText().trim()
             );
 
             if (amount <= 0) {
@@ -73,9 +105,14 @@ public class SalesController {
             }
 
             new Thread(() -> {
+
                 try {
+
+                    // Keep the original delay for synchronization testing
                     Thread.sleep(2000);
+
                 } catch (InterruptedException e) {
+
                     Thread.currentThread().interrupt();
                     return;
                 }
@@ -85,78 +122,95 @@ public class SalesController {
                     Medicine selected = null;
 
                     for (Medicine medicine : medicines) {
-                        if (medicine.getName().equals(name)) {
+
+                        if (medicine.getName().equalsIgnoreCase(name)) {
                             selected = medicine;
                             break;
                         }
                     }
 
-                    if (selected == null || amount > selected.getQuantity()) {
-                        Platform.runLater(() -> showAlert("Not enough stock available."));
+                    if (selected == null) {
+
+                        Platform.runLater(() ->
+                                showAlert("Medicine not found.")
+                        );
+
                         return;
                     }
 
-                    Medicine updated = new Medicine(
-                            selected.getName(),
-                            selected.getPrice(),
-                            selected.getQuantity() - amount
-                    );
-
-                    medicineService.updateMedicine(selected, updated);
-
-                    int index = medicines.indexOf(selected);
-
-                    Sale sale = new Sale(
-                            selected.getName(),
-                            selected.getPrice(),
+                    // Perform the whole sale in one database transaction
+                    int result = salesService.sellMedicine(
+                            selected,
                             amount
                     );
 
-                    salesService.addSale(sale);
-
-                    final Medicine finalSelected = selected;
-                    final int finalIndex = index;
-
                     Platform.runLater(() -> {
-                        if (finalIndex != -1) {
-                            medicines.set(finalIndex, updated);
+
+                        if (result == 1) {
+
+                            // Reload the latest database values
+                            refreshDataFromDatabase();
+
+                            view.getQuantityField().clear();
+
+                            showAlert(
+                                    "Sale completed successfully."
+                            );
+
+                        } else if (result == 0) {
+
+                            showAlert("Medicine not found.");
+
+                        } else if (result == -1) {
+
+                            showAlert(
+                                    "Not enough stock available."
+                            );
+
                         } else {
-                            medicines.remove(finalSelected);
-                            medicines.add(updated);
+
+                            showAlert(
+                                    "An error occurred while processing the sale."
+                            );
                         }
-
-                        sales.add(sale);
-
-                        view.getSalesTable().refresh();
-                        updateTotal();
-                        view.getQuantityField().clear();
-
-                        showAlert("Sale completed successfully.");
                     });
                 }
+
             }).start();
 
         } catch (NumberFormatException e) {
+
             showAlert("Enter a valid quantity.");
         }
     }
+
+    // =========================================================
+    // UPDATE TOTAL
+    // =========================================================
 
     private void updateTotal() {
 
         double total = 0;
 
         for (Sale sale : sales) {
+
             total += sale.getTotalPrice();
         }
 
         view.updateTotal(total);
     }
 
+    // =========================================================
+    // ALERT
+    // =========================================================
+
     private void showAlert(String message) {
 
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
+
         alert.setHeaderText(null);
         alert.setContentText(message);
+
         alert.showAndWait();
     }
 }
