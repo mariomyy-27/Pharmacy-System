@@ -1,20 +1,18 @@
 
 package sample.service;
 
+import sample.database.DBConnection;
 import sample.model.Medicine;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.IOException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MedicineService {
-
-    private final String filePath =
-            "Week3/Data/medicines.txt";
 
     // =========================================================
     // LOAD MEDICINES
@@ -22,33 +20,28 @@ public class MedicineService {
 
     public List<Medicine> loadMedicines() {
 
-        List<Medicine> medicines =
-                new ArrayList<>();
+        List<Medicine> medicines = new ArrayList<>();
 
-        try (BufferedReader reader =
-                     new BufferedReader(
-                             new FileReader(filePath)
-                     )) {
+        String sql = "SELECT * FROM Medicines";
 
-            String line;
+        try (Connection con = DBConnection.getConnection();
+             PreparedStatement stmt = con.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
 
-            while ((line = reader.readLine()) != null) {
+            while (rs.next()) {
 
-                String[] parts = line.split(",");
-
-                String name = parts[0];
-
-                double price = Double.parseDouble(parts[1]);
-
-                int quantity = Integer.parseInt(parts[2]);
+                int id = rs.getInt("id");
+                String name = rs.getString("name");
+                double price = rs.getDouble("price");
+                int quantity = rs.getInt("quantity");
 
                 Medicine medicine =
-                        new Medicine(name, price, quantity);
+                        new Medicine(id, name, price, quantity);
 
                 medicines.add(medicine);
             }
 
-        } catch (IOException e) {
+        } catch (SQLException e) {
 
             e.printStackTrace();
         }
@@ -63,44 +56,57 @@ public class MedicineService {
     public synchronized boolean addMedicineWithSynchronization(
             Medicine medicine) {
 
-        List<Medicine> medicines = loadMedicines();
+        String checkSql =
+                "SELECT id FROM Medicines WHERE LOWER(name) = LOWER(?)";
 
-        for (Medicine existingMedicine : medicines) {
+        String insertSql =
+                "INSERT INTO Medicines (name, price, quantity) VALUES (?, ?, ?)";
 
-            if (existingMedicine.getName()
-                    .equalsIgnoreCase(medicine.getName())) {
+        try (Connection con = DBConnection.getConnection()) {
 
+            // Check if medicine already exists
+            try (PreparedStatement check =
+                         con.prepareStatement(checkSql)) {
+
+                check.setString(1, medicine.getName());
+
+                try (ResultSet rs = check.executeQuery()) {
+
+                    if (rs.next()) {
+                        return false;
+                    }
+                }
+            }
+
+            // Keep original sleep for synchronization demonstration
+            try {
+                Thread.sleep(3000);
+
+            } catch (InterruptedException e) {
+
+                Thread.currentThread().interrupt();
                 return false;
             }
-        }
 
-        try {
-            Thread.sleep(3000);
+            // Insert medicine into database
+            try (PreparedStatement insert =
+                         con.prepareStatement(insertSql)) {
 
-        } catch (InterruptedException e) {
+                insert.setString(1, medicine.getName());
+                insert.setDouble(2, medicine.getPrice());
+                insert.setInt(3, medicine.getQuantity());
 
-            Thread.currentThread().interrupt();
+                insert.executeUpdate();
+
+                return true;
+            }
+
+        } catch (SQLIntegrityConstraintViolationException e) {
+
+            // Prevent duplicate medicine names
             return false;
-        }
 
-        try (BufferedWriter writer =
-                     new BufferedWriter(
-                             new FileWriter(filePath, true)
-                     )) {
-
-            writer.write(
-                    medicine.getName()
-                            + ","
-                            + medicine.getPrice()
-                            + ","
-                            + medicine.getQuantity()
-            );
-
-            writer.newLine();
-
-            return true;
-
-        } catch (IOException e) {
+        } catch (SQLException e) {
 
             e.printStackTrace();
             return false;
@@ -115,22 +121,10 @@ public class MedicineService {
             Medicine oldMedicine,
             Medicine updatedMedicine) {
 
-        List<Medicine> medicines = loadMedicines();
-
-        for (int i = 0; i < medicines.size(); i++) {
-
-            Medicine medicine = medicines.get(i);
-
-            if (medicine.getName()
-                    .equals(oldMedicine.getName())) {
-
-                medicines.set(i, updatedMedicine);
-
-                break;
-            }
-        }
-
-        saveMedicines(medicines);
+        updateMedicineWithSynchronization(
+                oldMedicine,
+                updatedMedicine
+        );
     }
 
     // =========================================================
@@ -141,102 +135,62 @@ public class MedicineService {
             Medicine oldMedicine,
             Medicine updatedMedicine) {
 
-        List<Medicine> medicines = loadMedicines();
+        String checkSql =
+                "SELECT id FROM Medicines " +
+                        "WHERE LOWER(name) = LOWER(?) AND id <> ?";
 
-        int index = -1;
+        String updateSql =
+                "UPDATE Medicines " +
+                        "SET name = ?, price = ?, quantity = ? " +
+                        "WHERE id = ?";
 
-        for (int i = 0; i < medicines.size(); i++) {
+        try (Connection con = DBConnection.getConnection()) {
 
-            Medicine medicine = medicines.get(i);
+            // Check if another medicine has the same name
+            try (PreparedStatement check =
+                         con.prepareStatement(checkSql)) {
 
-            if (medicine.getName().equalsIgnoreCase(
-                    oldMedicine.getName())) {
+                check.setString(1, updatedMedicine.getName());
+                check.setInt(2, oldMedicine.getId());
 
-                index = i;
+                try (ResultSet rs = check.executeQuery()) {
 
-            } else if (medicine.getName().equalsIgnoreCase(
-                    updatedMedicine.getName())) {
+                    if (rs.next()) {
+                        return false;
+                    }
+                }
+            }
 
+            // Keep original sleep for synchronization demonstration
+            try {
+                Thread.sleep(3000);
+
+            } catch (InterruptedException e) {
+
+                Thread.currentThread().interrupt();
                 return false;
             }
-        }
 
-        if (index == -1) {
-            return false;
-        }
+            // Update medicine in database
+            try (PreparedStatement update =
+                         con.prepareStatement(updateSql)) {
 
-        try {
-            Thread.sleep(3000);
+                update.setString(1, updatedMedicine.getName());
+                update.setDouble(2, updatedMedicine.getPrice());
+                update.setInt(3, updatedMedicine.getQuantity());
+                update.setInt(4, oldMedicine.getId());
 
-        } catch (InterruptedException e) {
+                int rowsUpdated = update.executeUpdate();
 
-            Thread.currentThread().interrupt();
-            return false;
-        }
-
-        medicines.set(index, updatedMedicine);
-
-        return saveMedicinesWithResult(medicines);
-    }
-
-    // =========================================================
-    // SAVE ALL MEDICINES
-    // =========================================================
-
-    private void saveMedicines(List<Medicine> medicines) {
-
-        try (BufferedWriter writer =
-                     new BufferedWriter(
-                             new FileWriter(filePath)
-                     )) {
-
-            for (Medicine medicine : medicines) {
-
-                writer.write(
-                        medicine.getName()
-                                + ","
-                                + medicine.getPrice()
-                                + ","
-                                + medicine.getQuantity()
-                );
-
-                writer.newLine();
+                return rowsUpdated > 0;
             }
 
-        } catch (IOException e) {
+        } catch (SQLIntegrityConstraintViolationException e) {
 
-            e.printStackTrace();
-        }
-    }
+            // Prevent duplicate medicine names
+            return false;
 
-    // =========================================================
-    // SAVE MEDICINES WITH RESULT
-    // =========================================================
-
-    private boolean saveMedicinesWithResult(
-            List<Medicine> medicines) {
-
-        try (BufferedWriter writer =
-                     new BufferedWriter(
-                             new FileWriter(filePath)
-                     )) {
-
-            for (Medicine medicine : medicines) {
-
-                writer.write(
-                        medicine.getName()
-                                + ","
-                                + medicine.getPrice()
-                                + ","
-                                + medicine.getQuantity()
-                );
-
-                writer.newLine();
-            }
-
-            return true;
-
-        } catch (IOException e) {
+        } catch (SQLException e) {
 
             e.printStackTrace();
             return false;
